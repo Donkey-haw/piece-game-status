@@ -5,48 +5,57 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PIECE GAME 서버 상태</title>
+<!--
+  교사용 상태 페이지. 지금 수업해도 괜찮은지(신호등), 접속 주소, 접속 학생 수, 시간대별 붐빔과 한가한 시간을 보여 준다.
+  - 주소: status 브랜치의 status.json(게임 서버 PC의 tunnel.py가 갱신)
+  - 상태: 그 주소의 /api/health(서버가 잰 붐빔 정도·학생 수·시간대별 기록) + 이 페이지가 직접 잰 응답 속도·실패
+  - 기술 숫자(응답 시간, 오류 수)는 신호등 판단에만 쓰고 화면에는 내보내지 않는다.
+-->
 <style>
   :root {
     --bg: #f4f1ea; --card: #fffdf8; --ink: #23201b; --mute: #7a7468; --line: #e4ded0;
-    --ok: #1f8a4c; --ok-bg: #e3f4ea; --off: #b3392f; --off-bg: #fbe8e5; --wait: #8a6d1f; --wait-bg: #f7efd2;
-    --accent: #2d5be3;
+    --ok: #1f8a4c; --ok-bg: #e3f4ea; --busy: #a86b00; --busy-bg: #fbefd2; --very: #b3392f; --very-bg: #fbe8e5;
+    --off: #6f6a60; --off-bg: #ebe7de; --accent: #2d5be3; --bar: #c9c1ae; --bar-now: #2d5be3; --bar-quiet: #1f8a4c;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #17150f; --card: #211e17; --ink: #f1ece0; --mute: #a39b8a; --line: #38332a;
-      --ok: #5fd08a; --ok-bg: #173a27; --off: #ff8d82; --off-bg: #3d1d19; --wait: #e7c25c; --wait-bg: #3a3014;
-      --accent: #8aa6ff;
+      --ok: #5fd08a; --ok-bg: #173a27; --busy: #f0c155; --busy-bg: #3a3014; --very: #ff8d82; --very-bg: #3d1d19;
+      --off: #a39b8a; --off-bg: #2b2820; --accent: #8aa6ff; --bar: #4a4436; --bar-now: #8aa6ff; --bar-quiet: #5fd08a;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5;
+  body { margin: 0; background: var(--bg); color: var(--ink);
          font: 16px/1.5 "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 28px 18px 48px; }
-  h1 { font-size: 1.15rem; margin: 0 0 18px; letter-spacing: .02em; color: var(--mute); font-weight: 600; }
+  h1 { font-size: 1.15rem; margin: 0 0 18px; color: var(--mute); font-weight: 600; letter-spacing: .02em; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 14px; }
-  .state { display: flex; align-items: center; gap: 12px; }
-  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--mute); flex: none; }
-  .state b { font-size: 1.6rem; line-height: 1.2; }
-  .state small { display: block; color: var(--mute); font-size: .9rem; margin-top: 2px; }
-  .on .dot { background: var(--ok); box-shadow: 0 0 0 5px var(--ok-bg); }  .on b { color: var(--ok); }
-  .off .dot { background: var(--off); box-shadow: 0 0 0 5px var(--off-bg); } .off b { color: var(--off); }
-  .wait .dot { background: var(--wait); box-shadow: 0 0 0 5px var(--wait-bg); } .wait b { color: var(--wait); }
+  .state { display: flex; align-items: center; gap: 14px; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--off); flex: none; }
+  .state b { font-size: 1.7rem; line-height: 1.2; }
+  .advice { margin: 10px 0 0; font-size: 1.02rem; }
+  .s-ok .dot { background: var(--ok); box-shadow: 0 0 0 6px var(--ok-bg); } .s-ok b { color: var(--ok); }
+  .s-busy .dot { background: var(--busy); box-shadow: 0 0 0 6px var(--busy-bg); } .s-busy b { color: var(--busy); }
+  .s-very .dot { background: var(--very); box-shadow: 0 0 0 6px var(--very-bg); } .s-very b { color: var(--very); }
+  .s-off .dot { background: var(--off); box-shadow: 0 0 0 6px var(--off-bg); } .s-off b { color: var(--off); }
+  .now { display: flex; gap: 18px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--mute); }
+  .now strong { color: var(--ink); font-size: 1.2rem; }
   .label { font-size: .85rem; color: var(--mute); margin-bottom: 6px; }
   .url { font-size: 1.05rem; word-break: break-all; color: var(--accent); text-decoration: none; font-weight: 600; }
-  .url:hover { text-decoration: underline; }
   .url.dead { color: var(--mute); text-decoration: line-through; pointer-events: none; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   button, .btn { font: inherit; font-size: .95rem; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line);
                  background: var(--card); color: var(--ink); cursor: pointer; text-decoration: none; }
-  button:hover, .btn:hover { border-color: var(--accent); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn.disabled { opacity: .4; pointer-events: none; }
-  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .stat { background: var(--bg); border-radius: 12px; padding: 14px; }
-  .stat b { display: block; font-size: 1.7rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
-  .stat span { color: var(--mute); font-size: .85rem; }
-  .foot { color: var(--mute); font-size: .82rem; margin-top: 18px; }
+  .btn.disabled, button:disabled { opacity: .4; pointer-events: none; }
   .note { font-size: .88rem; color: var(--mute); margin: 12px 0 0; }
+  .chart { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; align-items: end; height: 120px; margin-top: 10px; }
+  .bar { background: var(--bar); border-radius: 6px 6px 2px 2px; min-height: 4px; position: relative; }
+  .bar.now { background: var(--bar-now); } .bar.quiet { background: var(--bar-quiet); }
+  .hours { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; font-size: .78rem; color: var(--mute); text-align: center; margin-top: 4px; }
+  .legend { display: flex; gap: 14px; font-size: .82rem; color: var(--mute); margin-top: 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .foot { color: var(--mute); font-size: .82rem; margin-top: 18px; }
 </style>
 </head>
 <body>
@@ -54,10 +63,9 @@
   <h1>PIECE GAME 서버 상태</h1>
 
   <section class="card">
-    <div id="state" class="state wait">
-      <span class="dot"></span>
-      <div><b id="stateText">확인하는 중…</b><small id="stateSub">잠시만 기다려 주세요</small></div>
-    </div>
+    <div id="state" class="state s-off"><span class="dot"></span><b id="stateText">확인하는 중…</b></div>
+    <p class="advice" id="advice">잠시만 기다려 주세요.</p>
+    <div class="now"><span>접속 중인 학생 <strong id="students">–</strong></span><span>진행 중인 방 <strong id="rooms">–</strong></span></div>
   </section>
 
   <section class="card">
@@ -67,34 +75,34 @@
       <a id="open" class="btn primary disabled" href="#" target="_blank" rel="noopener">교사 화면 열기</a>
       <button id="copy" type="button" disabled>주소 복사</button>
     </div>
-    <p class="note">초대 코드는 이 페이지에 없어요. 선생님께 따로 받은 코드를 교사 화면에서 넣어요.</p>
+    <p class="note">초대 코드는 이 페이지에 없어요. 따로 받은 코드를 교사 화면에서 넣어요.</p>
   </section>
 
   <section class="card">
-    <div class="stats">
-      <div class="stat"><b id="students">–</b><span>접속 중인 학생</span></div>
-      <div class="stat"><b id="active">–</b><span>진행 중인 방</span></div>
-      <div class="stat"><b id="rooms">–</b><span>저장된 방</span></div>
-      <div class="stat"><b id="uptime">–</b><span>서버가 켜진 지</span></div>
-    </div>
+    <div class="label">시간대별 붐빔 (최근 7일, 학교 시간)</div>
+    <div class="chart" id="chart"></div>
+    <div class="hours" id="hours"></div>
+    <div class="legend"><span><i style="background:var(--bar-now)"></i>지금</span><span><i style="background:var(--bar-quiet)"></i>보통 가장 한가한 시간</span></div>
+    <p class="note" id="quietNote">기록이 쌓이면 한가한 시간을 알려 드려요.</p>
   </section>
 
-  <p class="foot">이 주소는 바뀌지 않아요. 북마크해 두고, 게임 주소가 필요할 때 여기서 확인하세요.<br>
-    <span id="checked">아직 확인 전</span> · 10초마다 자동으로 확인해요</p>
+  <p class="foot">이 페이지 주소는 바뀌지 않아요. 북마크해 두세요.<br><span id="checked">아직 확인 전</span> · 10초마다 자동으로 확인해요</p>
 </main>
 
 <script>
 (() => {
-  const OWNER = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "Donkey-haw";
-  const REPO = location.hostname.endsWith(".github.io") ? (location.pathname.split("/")[1] || "piece-game-status") : "piece-game-status";
+  const host = location.hostname.endsWith(".github.io");
+  const OWNER = host ? location.hostname.split(".")[0] : "Donkey-haw";
+  const REPO = host ? (location.pathname.split("/")[1] || "piece-game-status") : "piece-game-status";
   const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/status.json?ref=status`;
   const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/status/status.json`;
+  const TEST = new URLSearchParams(location.search).get("test");   // 점검용: ?test=http://서버주소 로 status.json 없이 확인
   const $ = id => document.getElementById(id);
-
-  let status = null, statusAt = 0, health = null;
+  let status = null, statusAt = 0;
+  const checks = [];   // 최근 응답 기록 {ok, ms}
 
   async function loadStatus() {
-    // 먼저 API(거의 바로 반영), 안 되면 raw(몇 분 늦을 수 있음)
+    if (TEST) return { url: TEST, online: true };
     try {
       const r = await fetch(API, { headers: { Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
       if (r.ok) return await r.json();
@@ -103,83 +111,69 @@
     if (!r.ok) throw new Error("status " + r.status);
     return await r.json();
   }
-
   async function loadHealth(url) {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 6000);
+    const ctl = new AbortController(), t0 = performance.now(), timer = setTimeout(() => ctl.abort(), 8000);
     try {
       const r = await fetch(url.replace(/\/$/, "") + "/api/health", { cache: "no-store", signal: ctl.signal });
-      if (!r.ok) return null;
-      const j = await r.json();
+      const j = r.ok ? await r.json() : null;
+      checks.push({ ok: !!(j && j.ok), ms: performance.now() - t0 });
       return j && j.ok ? j : null;
-    } catch (_) { return null; } finally { clearTimeout(t); }
+    } catch (_) { checks.push({ ok: false, ms: 8000 }); return null; }
+    finally { clearTimeout(timer); while (checks.length > 6) checks.shift(); }
   }
-
-  function fmtUptime(s) {
-    if (s < 60) return s + "초";
-    if (s < 3600) return Math.floor(s / 60) + "분";
-    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
-    return h < 24 ? `${h}시간 ${m}분` : `${Math.floor(h / 24)}일 ${h % 24}시간`;
+  // 서버가 판단한 붐빔에, 이 페이지가 직접 느낀 속도·실패를 더한다(서버가 볼 수 없는 터널 구간 문제를 잡으려고)
+  function judge(h) {
+    const last = checks.slice(-3), fails = last.filter(c => !c.ok).length;
+    if (!h && fails >= 2) return "down";
+    if (!h) return "slow";
+    const okMs = last.filter(c => c.ok).map(c => c.ms).sort((a, b) => a - b), med = okMs[Math.floor(okMs.length / 2)] || 0;
+    const order = { ok: 0, busy: 1, very: 2 };
+    let lv = h.level || "ok";
+    if (fails >= 1 || med > 3000) lv = "very";
+    else if (med > 1500 && order[lv] < 1) lv = "busy";
+    return lv;
   }
-  function ago(sec) {
-    const d = Math.max(0, Math.floor(Date.now() / 1000 - sec));
-    return d < 60 ? "방금" : d < 3600 ? Math.floor(d / 60) + "분 전" : d < 86400 ? Math.floor(d / 3600) + "시간 전" : Math.floor(d / 86400) + "일 전";
-  }
-  function setState(kind, text, sub) {
-    $("state").className = "state " + kind;
-    $("stateText").textContent = text;
-    $("stateSub").textContent = sub || "";
+  const hourText = h => `${h}시~${h + 1}시`;
+  function show(kind, h) {
+    const quiet = h && h.quiet != null ? h.quiet : null, qt = quiet != null ? ` 보통 ${hourText(quiet)}가 한가해요.` : "";
+    const M = {
+      ok:   ["s-ok", "원활", "지금 수업해도 좋아요."],
+      busy: ["s-busy", "붐빔", "접속이 많아 조금 느려질 수 있어요." + (qt ? " 가능하면 한가한 시간을 권해요." + qt : "")],
+      very: ["s-very", "매우 붐빔", "끊기거나 늦을 수 있어요. 다른 시간에 수업하기를 권해요." + qt],
+      slow: ["s-busy", "확인 중", "서버 응답이 늦어요. 잠시 뒤 다시 확인해요."],
+      down: ["s-off", "응답 없음", "서버가 응답하지 않아요. 운영 선생님께 알려 주세요."],
+      off:  ["s-off", "꺼져 있어요", "지금은 서버가 꺼져 있어요. 운영 선생님께 알려 주세요."]
+    }[kind];
+    $("state").className = "state " + M[0]; $("stateText").textContent = M[1]; $("advice").textContent = M[2];
+    $("students").textContent = h ? h.students + "명" : "–";
+    $("rooms").textContent = h ? h.activeRooms + "개" : "–";
+    drawChart(h);
   }
   function setUrl(url, live) {
     const a = $("url"), open = $("open"), copy = $("copy");
     if (!url) { a.textContent = "—"; a.removeAttribute("href"); a.className = "url dead"; open.className = "btn primary disabled"; copy.disabled = true; return; }
     a.textContent = url; a.href = url; a.className = "url" + (live ? "" : " dead");
-    open.href = url.replace(/\/$/, "") + "/master.html";
-    open.className = "btn primary" + (live ? "" : " disabled");
+    open.href = url.replace(/\/$/, "") + "/master.html"; open.className = "btn primary" + (live ? "" : " disabled");
     copy.disabled = !live; copy.dataset.url = url;
   }
-  function setStats(h) {
-    $("students").textContent = h ? h.students : "–";
-    $("active").textContent = h ? h.activeRooms : "–";
-    $("rooms").textContent = h ? h.rooms : "–";
-    $("uptime").textContent = h ? fmtUptime(h.uptime) : "–";
+  function drawChart(h) {
+    const hours = (h && h.hours) || [8, 9, 10, 11, 12, 13, 14, 15, 16, 17], vals = (h && h.hourly) || hours.map(() => 0);
+    const max = Math.max(1, ...vals), nowH = new Date().getHours(), quiet = h && h.quiet;
+    $("chart").innerHTML = vals.map((v, i) => `<div class="bar ${hours[i] === nowH ? "now" : hours[i] === quiet ? "quiet" : ""}" style="height:${Math.max(4, Math.round(v / max * 100))}%" title="${hours[i]}시: 가장 많을 때 ${v}명"></div>`).join("");
+    $("hours").innerHTML = hours.map(x => `<span>${x}</span>`).join("");
+    $("quietNote").textContent = vals.some(v => v) && quiet != null ? `보통 가장 한가한 시간: ${hourText(quiet)}` : "기록이 쌓이면 한가한 시간을 알려 드려요.";
   }
-
   async function tick() {
-    // 주소는 1분에 한 번만 새로 읽는다(GitHub 요청 제한을 아끼려고)
-    if (Date.now() - statusAt > 60000 || !status) {
-      try { status = await loadStatus(); statusAt = Date.now(); } catch (_) { if (!status) status = { error: true }; }
+    if (Date.now() - statusAt > 60000 || !status) {   // 주소는 1분에 한 번만 새로 읽는다(GitHub 요청 제한)
+      try { status = await loadStatus(); statusAt = Date.now(); } catch (_) {}
     }
-    $("checked").textContent = "마지막 확인 " + new Date().toLocaleTimeString("ko-KR");
-    if (status.error) {
-      setUrl("", false); setStats(null);
-      return setState("wait", "주소를 읽지 못했어요", "잠시 뒤 다시 확인해요. 계속 안 되면 서버를 켜 둔 선생님께 알려 주세요");
-    }
-    if (!status.url) {
-      setUrl("", false); setStats(null);
-      return setState("off", "서버가 꺼져 있어요", "서버를 켜 둔 선생님이 켜면 여기에 주소가 나와요");
-    }
-    const h = status.online ? await loadHealth(status.url) : null;
-    if (h) {
-      setUrl(status.url, true); setStats(h);
-      return setState("on", "켜져 있어요", "지금 바로 쓸 수 있어요 · 주소 갱신 " + ago(status.updated));
-    }
-    setUrl(status.url, false); setStats(null);
-    if (!status.online) return setState("off", "서버가 꺼져 있어요", "마지막 주소는 이제 못 써요 (" + ago(status.updated) + " 꺼짐). 다시 켜면 새 주소가 나와요");
-    // 켜졌다고 적혀 있는데 응답이 없음 → 갑자기 꺼졌거나, 주소가 막 바뀌어 아직 못 읽은 상태
-    statusAt = 0;
-    setState("wait", "응답이 없어요", "서버가 막 켜지는 중이거나 갑자기 꺼졌을 수 있어요. 자동으로 다시 확인해요");
+    if (!status || !status.url) { setUrl(null); show("off", null); }
+    else if (!status.online) { setUrl(status.url, false); show("off", null); }
+    else { const h = await loadHealth(status.url); setUrl(status.url, !!h); show(judge(h), h); }
+    $("checked").textContent = "마지막 확인 " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   }
-
-  $("copy").addEventListener("click", async e => {
-    const b = e.currentTarget;
-    try { await navigator.clipboard.writeText(b.dataset.url); b.textContent = "복사했어요"; }
-    catch (_) { b.textContent = "길게 눌러 복사하세요"; }
-    setTimeout(() => (b.textContent = "주소 복사"), 1800);
-  });
-
-  tick();
-  setInterval(tick, 10000);
+  $("copy").onclick = async () => { try { await navigator.clipboard.writeText($("copy").dataset.url); $("copy").textContent = "복사했어요"; setTimeout(() => $("copy").textContent = "주소 복사", 1500); } catch (_) {} };
+  tick(); setInterval(tick, 10000);
 })();
 </script>
 </body>
