@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PIECE GAME 서버 상태</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --card: #fffdf8; --ink: #23201b; --mute: #7a7468; --line: #e4ded0;
+    --ok: #1f8a4c; --ok-bg: #e3f4ea; --off: #b3392f; --off-bg: #fbe8e5; --wait: #8a6d1f; --wait-bg: #f7efd2;
+    --accent: #2d5be3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17150f; --card: #211e17; --ink: #f1ece0; --mute: #a39b8a; --line: #38332a;
+      --ok: #5fd08a; --ok-bg: #173a27; --off: #ff8d82; --off-bg: #3d1d19; --wait: #e7c25c; --wait-bg: #3a3014;
+      --accent: #8aa6ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5;
+         font: 16px/1.5 "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 18px 48px; }
+  h1 { font-size: 1.15rem; margin: 0 0 18px; letter-spacing: .02em; color: var(--mute); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 14px; }
+  .state { display: flex; align-items: center; gap: 12px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--mute); flex: none; }
+  .state b { font-size: 1.6rem; line-height: 1.2; }
+  .state small { display: block; color: var(--mute); font-size: .9rem; margin-top: 2px; }
+  .on .dot { background: var(--ok); box-shadow: 0 0 0 5px var(--ok-bg); }  .on b { color: var(--ok); }
+  .off .dot { background: var(--off); box-shadow: 0 0 0 5px var(--off-bg); } .off b { color: var(--off); }
+  .wait .dot { background: var(--wait); box-shadow: 0 0 0 5px var(--wait-bg); } .wait b { color: var(--wait); }
+  .label { font-size: .85rem; color: var(--mute); margin-bottom: 6px; }
+  .url { font-size: 1.05rem; word-break: break-all; color: var(--accent); text-decoration: none; font-weight: 600; }
+  .url:hover { text-decoration: underline; }
+  .url.dead { color: var(--mute); text-decoration: line-through; pointer-events: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button, .btn { font: inherit; font-size: .95rem; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line);
+                 background: var(--card); color: var(--ink); cursor: pointer; text-decoration: none; }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.disabled { opacity: .4; pointer-events: none; }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { background: var(--bg); border-radius: 12px; padding: 14px; }
+  .stat b { display: block; font-size: 1.7rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--mute); font-size: .85rem; }
+  .foot { color: var(--mute); font-size: .82rem; margin-top: 18px; }
+  .note { font-size: .88rem; color: var(--mute); margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PIECE GAME 서버 상태</h1>
+
+  <section class="card">
+    <div id="state" class="state wait">
+      <span class="dot"></span>
+      <div><b id="stateText">확인하는 중…</b><small id="stateSub">잠시만 기다려 주세요</small></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="label">지금 접속 주소</div>
+    <a id="url" class="url dead" href="#" target="_blank" rel="noopener">—</a>
+    <div class="row">
+      <a id="open" class="btn primary disabled" href="#" target="_blank" rel="noopener">교사 화면 열기</a>
+      <button id="copy" type="button" disabled>주소 복사</button>
+    </div>
+    <p class="note">초대 코드는 이 페이지에 없어요. 선생님께 따로 받은 코드를 교사 화면에서 넣어요.</p>
+  </section>
+
+  <section class="card">
+    <div class="stats">
+      <div class="stat"><b id="students">–</b><span>접속 중인 학생</span></div>
+      <div class="stat"><b id="active">–</b><span>진행 중인 방</span></div>
+      <div class="stat"><b id="rooms">–</b><span>저장된 방</span></div>
+      <div class="stat"><b id="uptime">–</b><span>서버가 켜진 지</span></div>
+    </div>
+  </section>
+
+  <p class="foot">이 주소는 바뀌지 않아요. 북마크해 두고, 게임 주소가 필요할 때 여기서 확인하세요.<br>
+    <span id="checked">아직 확인 전</span> · 10초마다 자동으로 확인해요</p>
+</main>
+
+<script>
+(() => {
+  const OWNER = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "Donkey-haw";
+  const REPO = location.hostname.endsWith(".github.io") ? (location.pathname.split("/")[1] || "piece-game-status") : "piece-game-status";
+  const API = `https://api.github.com/repos/${OWNER}/${REPO}/contents/status.json?ref=status`;
+  const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/status/status.json`;
+  const $ = id => document.getElementById(id);
+
+  let status = null, statusAt = 0, health = null;
+
+  async function loadStatus() {
+    // 먼저 API(거의 바로 반영), 안 되면 raw(몇 분 늦을 수 있음)
+    try {
+      const r = await fetch(API, { headers: { Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+      if (r.ok) return await r.json();
+    } catch (_) {}
+    const r = await fetch(RAW + "?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("status " + r.status);
+    return await r.json();
+  }
+
+  async function loadHealth(url) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetch(url.replace(/\/$/, "") + "/api/health", { cache: "no-store", signal: ctl.signal });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return j && j.ok ? j : null;
+    } catch (_) { return null; } finally { clearTimeout(t); }
+  }
+
+  function fmtUptime(s) {
+    if (s < 60) return s + "초";
+    if (s < 3600) return Math.floor(s / 60) + "분";
+    const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return h < 24 ? `${h}시간 ${m}분` : `${Math.floor(h / 24)}일 ${h % 24}시간`;
+  }
+  function ago(sec) {
+    const d = Math.max(0, Math.floor(Date.now() / 1000 - sec));
+    return d < 60 ? "방금" : d < 3600 ? Math.floor(d / 60) + "분 전" : d < 86400 ? Math.floor(d / 3600) + "시간 전" : Math.floor(d / 86400) + "일 전";
+  }
+  function setState(kind, text, sub) {
+    $("state").className = "state " + kind;
+    $("stateText").textContent = text;
+    $("stateSub").textContent = sub || "";
+  }
+  function setUrl(url, live) {
+    const a = $("url"), open = $("open"), copy = $("copy");
+    if (!url) { a.textContent = "—"; a.removeAttribute("href"); a.className = "url dead"; open.className = "btn primary disabled"; copy.disabled = true; return; }
+    a.textContent = url; a.href = url; a.className = "url" + (live ? "" : " dead");
+    open.href = url.replace(/\/$/, "") + "/master.html";
+    open.className = "btn primary" + (live ? "" : " disabled");
+    copy.disabled = !live; copy.dataset.url = url;
+  }
+  function setStats(h) {
+    $("students").textContent = h ? h.students : "–";
+    $("active").textContent = h ? h.activeRooms : "–";
+    $("rooms").textContent = h ? h.rooms : "–";
+    $("uptime").textContent = h ? fmtUptime(h.uptime) : "–";
+  }
+
+  async function tick() {
+    // 주소는 1분에 한 번만 새로 읽는다(GitHub 요청 제한을 아끼려고)
+    if (Date.now() - statusAt > 60000 || !status) {
+      try { status = await loadStatus(); statusAt = Date.now(); } catch (_) { if (!status) status = { error: true }; }
+    }
+    $("checked").textContent = "마지막 확인 " + new Date().toLocaleTimeString("ko-KR");
+    if (status.error) {
+      setUrl("", false); setStats(null);
+      return setState("wait", "주소를 읽지 못했어요", "잠시 뒤 다시 확인해요. 계속 안 되면 서버를 켜 둔 선생님께 알려 주세요");
+    }
+    if (!status.url) {
+      setUrl("", false); setStats(null);
+      return setState("off", "서버가 꺼져 있어요", "서버를 켜 둔 선생님이 켜면 여기에 주소가 나와요");
+    }
+    const h = status.online ? await loadHealth(status.url) : null;
+    if (h) {
+      setUrl(status.url, true); setStats(h);
+      return setState("on", "켜져 있어요", "지금 바로 쓸 수 있어요 · 주소 갱신 " + ago(status.updated));
+    }
+    setUrl(status.url, false); setStats(null);
+    if (!status.online) return setState("off", "서버가 꺼져 있어요", "마지막 주소는 이제 못 써요 (" + ago(status.updated) + " 꺼짐). 다시 켜면 새 주소가 나와요");
+    // 켜졌다고 적혀 있는데 응답이 없음 → 갑자기 꺼졌거나, 주소가 막 바뀌어 아직 못 읽은 상태
+    statusAt = 0;
+    setState("wait", "응답이 없어요", "서버가 막 켜지는 중이거나 갑자기 꺼졌을 수 있어요. 자동으로 다시 확인해요");
+  }
+
+  $("copy").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(b.dataset.url); b.textContent = "복사했어요"; }
+    catch (_) { b.textContent = "길게 눌러 복사하세요"; }
+    setTimeout(() => (b.textContent = "주소 복사"), 1800);
+  });
+
+  tick();
+  setInterval(tick, 10000);
+})();
+</script>
+</body>
+</html>
