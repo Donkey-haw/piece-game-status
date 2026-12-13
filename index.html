@@ -122,15 +122,20 @@
     finally { clearTimeout(timer); while (checks.length > 6) checks.shift(); }
   }
   // 서버가 판단한 붐빔에, 이 페이지가 직접 느낀 속도·실패를 더한다(서버가 볼 수 없는 터널 구간 문제를 잡으려고)
+  // - 페이지를 연 직후의 첫 응답은 연결을 새로 맺느라 느리므로 속도 판단에서 뺀다.
+  // - 세 번 이상 잰 뒤, 최근 세 번의 중간값으로만 판단한다(한 번 느리거나 실패한 것에 흔들리지 않게).
+  const SLOW_MS = 2500, VERY_SLOW_MS = 5000;
   function judge(h) {
-    const last = checks.slice(-3), fails = last.filter(c => !c.ok).length;
+    const usable = checks.slice(1), last = usable.slice(-3), fails = checks.slice(-3).filter(c => !c.ok).length;
     if (!h && fails >= 2) return "down";
     if (!h) return "slow";
-    const okMs = last.filter(c => c.ok).map(c => c.ms).sort((a, b) => a - b), med = okMs[Math.floor(okMs.length / 2)] || 0;
     const order = { ok: 0, busy: 1, very: 2 };
     let lv = h.level || "ok";
-    if (fails >= 1 || med > 3000) lv = "very";
-    else if (med > 1500 && order[lv] < 1) lv = "busy";
+    if (last.length >= 3) {
+      const okMs = last.filter(c => c.ok).map(c => c.ms).sort((a, b) => a - b), med = okMs[Math.floor(okMs.length / 2)] || 0;
+      if (fails >= 2 || med > VERY_SLOW_MS) lv = "very";
+      else if (med > SLOW_MS && order[lv] < 1) lv = "busy";
+    }
     return lv;
   }
   const hourText = h => `${h}시~${h + 1}시`;
